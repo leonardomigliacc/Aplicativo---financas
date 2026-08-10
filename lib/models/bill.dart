@@ -9,6 +9,10 @@ class Bill {
     this.category = 'Casa',
     this.note = '',
     this.paid = false,
+    this.recurrenceType,
+    this.seriesId,
+    this.occurrenceNumber,
+    this.occurrenceTotal,
     this.createdBy,
     this.createdAt,
   });
@@ -20,6 +24,10 @@ class Bill {
   final String category;
   final String note;
   final bool paid;
+  final String? recurrenceType;
+  final String? seriesId;
+  final int? occurrenceNumber;
+  final int? occurrenceTotal;
   final String? createdBy;
   final DateTime? createdAt;
 
@@ -31,6 +39,10 @@ class Bill {
     String? category,
     String? note,
     bool? paid,
+    String? recurrenceType,
+    String? seriesId,
+    int? occurrenceNumber,
+    int? occurrenceTotal,
     String? createdBy,
     DateTime? createdAt,
   }) {
@@ -42,6 +54,10 @@ class Bill {
       category: category ?? this.category,
       note: note ?? this.note,
       paid: paid ?? this.paid,
+      recurrenceType: recurrenceType ?? this.recurrenceType,
+      seriesId: seriesId ?? this.seriesId,
+      occurrenceNumber: occurrenceNumber ?? this.occurrenceNumber,
+      occurrenceTotal: occurrenceTotal ?? this.occurrenceTotal,
       createdBy: createdBy ?? this.createdBy,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -55,6 +71,10 @@ class Bill {
     'category': category,
     'note': note,
     'paid': paid,
+    'recurrenceType': recurrenceType,
+    'seriesId': seriesId,
+    'occurrenceNumber': occurrenceNumber,
+    'occurrenceTotal': occurrenceTotal,
   };
 
   factory Bill.fromLocalJson(Map<String, dynamic> json) {
@@ -66,6 +86,10 @@ class Bill {
       category: json['category'] as String? ?? 'Casa',
       note: json['note'] as String? ?? '',
       paid: json['paid'] as bool? ?? false,
+      recurrenceType: json['recurrenceType'] as String?,
+      seriesId: json['seriesId'] as String?,
+      occurrenceNumber: json['occurrenceNumber'] as int?,
+      occurrenceTotal: json['occurrenceTotal'] as int?,
     );
   }
 
@@ -80,6 +104,10 @@ class Bill {
       category: data['category'] as String? ?? 'Casa',
       note: data['note'] as String? ?? '',
       paid: data['paid'] as bool? ?? false,
+      recurrenceType: data['recurrenceType'] as String?,
+      seriesId: data['seriesId'] as String?,
+      occurrenceNumber: data['occurrenceNumber'] as int?,
+      occurrenceTotal: data['occurrenceTotal'] as int?,
       createdBy: data['createdBy'] as String?,
       createdAt: createdAt is Timestamp ? createdAt.toDate() : null,
     );
@@ -92,6 +120,10 @@ class Bill {
     'category': category,
     'note': note,
     'paid': paid,
+    'recurrenceType': recurrenceType,
+    'seriesId': seriesId,
+    'occurrenceNumber': occurrenceNumber,
+    'occurrenceTotal': occurrenceTotal,
     'createdBy': createdBy ?? userId,
     'createdAt': createdAt == null
         ? FieldValue.serverTimestamp()
@@ -99,6 +131,18 @@ class Bill {
     'updatedBy': userId,
     'updatedAt': FieldValue.serverTimestamp(),
   };
+
+  bool get isRecurring => recurrenceType != null;
+
+  String? get recurrenceLabel {
+    if (recurrenceType == 'installment') {
+      return 'Parcela $occurrenceNumber/$occurrenceTotal';
+    }
+    if (recurrenceType == 'monthly') {
+      return 'Recorrente mensal $occurrenceNumber/$occurrenceTotal';
+    }
+    return null;
+  }
 
   String getStatusLabel(DateTime referenceDate) {
     final date = DateTime(

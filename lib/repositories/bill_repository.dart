@@ -9,6 +9,7 @@ abstract class BillRepository {
   Stream<List<Bill>> watchBills();
   String newId();
   Future<void> save(Bill bill);
+  Future<void> saveAll(List<Bill> bills);
   Future<void> delete(String billId);
   Future<int> migrateLocalBills();
 }
@@ -45,6 +46,15 @@ class FirestoreBillRepository implements BillRepository {
   @override
   Future<void> save(Bill bill) {
     return _bills.doc(bill.id).set(bill.toFirestore(userId));
+  }
+
+  @override
+  Future<void> saveAll(List<Bill> bills) async {
+    final batch = _firestore.batch();
+    for (final bill in bills) {
+      batch.set(_bills.doc(bill.id), bill.toFirestore(userId));
+    }
+    await batch.commit();
   }
 
   @override
@@ -118,6 +128,19 @@ class MemoryBillRepository implements BillRepository {
       _bills.add(bill);
     } else {
       _bills[index] = bill;
+    }
+    _notify();
+  }
+
+  @override
+  Future<void> saveAll(List<Bill> bills) async {
+    for (final bill in bills) {
+      final index = _bills.indexWhere((item) => item.id == bill.id);
+      if (index < 0) {
+        _bills.add(bill);
+      } else {
+        _bills[index] = bill;
+      }
     }
     _notify();
   }

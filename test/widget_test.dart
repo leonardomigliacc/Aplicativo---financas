@@ -1,4 +1,5 @@
 import 'package:app_contas/main.dart';
+import 'package:app_contas/models/bill.dart';
 import 'package:app_contas/repositories/bill_repository.dart';
 import 'package:app_contas/repositories/family_repository.dart';
 import 'package:app_contas/screens/home_page.dart';
@@ -115,6 +116,61 @@ void main() {
     expect(find.textContaining('Administrador • Você'), findsOneWidget);
     expect(find.text('Membro'), findsOneWidget);
   });
+
+  testWidgets('creates monthly installments for future months', (tester) async {
+    final repository = MemoryBillRepository();
+    await tester.pumpWidget(ContaApp(home: _testHome(repository: repository)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Nova conta'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.bySemanticsLabel('Nome da conta'), 'Notebook');
+    await tester.enterText(find.bySemanticsLabel('Valor'), '300,00');
+    await tester.tap(find.text('Não repetir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Parcelado').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.bySemanticsLabel('Número de parcelas'), '3');
+    await tester.ensureVisible(find.text('Salvar'));
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+
+    final bills = await repository.watchBills().first;
+    expect(bills, hasLength(3));
+    expect(bills.map((bill) => bill.occurrenceNumber), [1, 2, 3]);
+    expect(bills.every((bill) => bill.recurrenceType == 'installment'), isTrue);
+    expect(find.text('3 contas adicionadas'), findsOneWidget);
+  });
+
+  testWidgets('lists bills in due-date order', (tester) async {
+    final repository = MemoryBillRepository();
+    final now = DateTime.now();
+    await repository.saveAll([
+      Bill(
+        id: 'later',
+        title: 'Conta do dia 20',
+        amount: 200,
+        dueDate: DateTime(now.year, now.month, 20),
+      ),
+      Bill(
+        id: 'earlier',
+        title: 'Conta do dia 05',
+        amount: 100,
+        dueDate: DateTime(now.year, now.month, 5),
+      ),
+    ]);
+
+    await tester.pumpWidget(ContaApp(home: _testHome(repository: repository)));
+    await tester.pumpAndSettle();
+    expect(find.text('Contas por data'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -900));
+    await tester.pumpAndSettle();
+
+    final earlierY = tester.getTopLeft(find.text('Conta do dia 05')).dy;
+    final laterY = tester.getTopLeft(find.text('Conta do dia 20')).dy;
+    expect(earlierY, lessThan(laterY));
+  });
 }
 
 const _testMembers = [
@@ -126,9 +182,9 @@ const _testMembers = [
   ),
 ];
 
-HomePage _testHome() {
+HomePage _testHome({BillRepository? repository}) {
   return HomePage(
-    repository: MemoryBillRepository(),
+    repository: repository ?? MemoryBillRepository(),
     familyId: 'family-test',
     familyName: 'Família Teste',
     currentUserId: 'user-owner',
