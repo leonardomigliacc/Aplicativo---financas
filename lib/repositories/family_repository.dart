@@ -13,6 +13,22 @@ class FamilyMembership {
   final String role;
 }
 
+class FamilyMember {
+  const FamilyMember({
+    required this.userId,
+    required this.email,
+    required this.role,
+    this.joinedAt,
+  });
+
+  final String userId;
+  final String email;
+  final String role;
+  final DateTime? joinedAt;
+
+  bool get isOwner => role == 'owner';
+}
+
 class FamilyRepository {
   FamilyRepository({FirebaseFirestore? firestore})
     : _firestore = firestore ?? FirebaseFirestore.instance;
@@ -24,6 +40,31 @@ class FamilyRepository {
       if (!doc.exists) return null;
       return doc.data()?['familyId'] as String?;
     });
+  }
+
+  Stream<List<FamilyMember>> watchMembers(String familyId) {
+    return _firestore
+        .collection('families')
+        .doc(familyId)
+        .collection('members')
+        .snapshots()
+        .map((snapshot) {
+          final members = snapshot.docs.map((doc) {
+            final data = doc.data();
+            final joinedAt = data['joinedAt'];
+            return FamilyMember(
+              userId: doc.id,
+              email: data['email'] as String? ?? 'E-mail não informado',
+              role: data['role'] as String? ?? 'member',
+              joinedAt: joinedAt is Timestamp ? joinedAt.toDate() : null,
+            );
+          }).toList();
+          members.sort((a, b) {
+            if (a.isOwner != b.isOwner) return a.isOwner ? -1 : 1;
+            return a.email.toLowerCase().compareTo(b.email.toLowerCase());
+          });
+          return members;
+        });
   }
 
   Future<FamilyMembership> getMembership(String familyId, String userId) async {

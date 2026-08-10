@@ -1,5 +1,6 @@
 import 'package:app_contas/main.dart';
 import 'package:app_contas/repositories/bill_repository.dart';
+import 'package:app_contas/repositories/family_repository.dart';
 import 'package:app_contas/screens/home_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,7 +59,9 @@ void main() {
           repository: repository,
           familyId: 'family-test',
           familyName: 'Família Teste',
+          currentUserId: 'user-owner',
           userEmail: 'teste@example.com',
+          membersStream: Stream.value(_testMembers),
           onSignOut: () async {},
         ),
       ),
@@ -98,14 +101,39 @@ void main() {
     expect(find.text('Informe o nome da conta.'), findsOneWidget);
     expect(find.text('Informe um valor maior que zero.'), findsOneWidget);
   });
+
+  testWidgets('shows the family member list', (tester) async {
+    await tester.pumpWidget(ContaApp(home: _testHome()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Membros e convite'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Membros (2)'), findsOneWidget);
+    expect(find.text('teste@example.com'), findsWidgets);
+    expect(find.text('familiar@example.com'), findsOneWidget);
+    expect(find.textContaining('Administrador • Você'), findsOneWidget);
+    expect(find.text('Membro'), findsOneWidget);
+  });
 }
+
+const _testMembers = [
+  FamilyMember(userId: 'user-owner', email: 'teste@example.com', role: 'owner'),
+  FamilyMember(
+    userId: 'user-member',
+    email: 'familiar@example.com',
+    role: 'member',
+  ),
+];
 
 HomePage _testHome() {
   return HomePage(
     repository: MemoryBillRepository(),
     familyId: 'family-test',
     familyName: 'Família Teste',
+    currentUserId: 'user-owner',
     userEmail: 'teste@example.com',
+    membersStream: Stream.value(_testMembers),
     onSignOut: () async {},
   );
 }
