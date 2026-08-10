@@ -1,11 +1,11 @@
 {
-    "name": "app_contas",
-    "short_name": "app_contas",
+    "name": "Controle de Contas",
+    "short_name": "Contas",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F7FAF9",
+    "theme_color": "#00897B",
+    "description": "Controle contas domésticas, pagamentos e vencimentos.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

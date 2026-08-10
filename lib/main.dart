@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -16,10 +16,7 @@ class ContaApp extends StatelessWidget {
     return MaterialApp(
       title: 'Controle de contas',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: Colors.teal,
-        useMaterial3: true,
-      ),
+      theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
       home: const HomePage(),
     );
   }
@@ -65,14 +62,14 @@ class Bill {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'amount': amount,
-        'dueDate': dueDate.toIso8601String(),
-        'category': category,
-        'note': note,
-        'paid': paid,
-      };
+    'id': id,
+    'title': title,
+    'amount': amount,
+    'dueDate': dueDate.toIso8601String(),
+    'category': category,
+    'note': note,
+    'paid': paid,
+  };
 
   factory Bill.fromJson(Map<String, dynamic> json) {
     return Bill(
@@ -87,7 +84,11 @@ class Bill {
   }
 
   String getStatusLabel(DateTime referenceDate) {
-    final date = DateTime(referenceDate.year, referenceDate.month, referenceDate.day);
+    final date = DateTime(
+      referenceDate.year,
+      referenceDate.month,
+      referenceDate.day,
+    );
     final due = DateTime(dueDate.year, dueDate.month, dueDate.day);
 
     if (paid) {
@@ -112,7 +113,12 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final List<Bill> _bills = [];
-  bool _isLoading = false;
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final NumberFormat _currencyFormat = NumberFormat.currency(
+    locale: 'pt_BR',
+    symbol: 'R\$',
+  );
+  bool _isLoading = true;
   String _filter = 'Todas';
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _amountController = TextEditingController();
@@ -137,26 +143,58 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadBills() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('bills');
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('bills');
+      final loadedBills = <Bill>[];
 
-    if (!mounted) return;
-
-    setState(() {
-      _isLoading = false;
       if (raw != null) {
-        final decoded = jsonDecode(raw) as List<dynamic>;
+        final decoded = jsonDecode(raw);
+        if (decoded is! List<dynamic>) {
+          throw const FormatException('Formato de armazenamento inválido.');
+        }
+        loadedBills.addAll(
+          decoded.map(
+            (item) => Bill.fromJson(Map<String, dynamic>.from(item as Map)),
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
         _bills
           ..clear()
-          ..addAll(decoded.map((item) => Bill.fromJson(item as Map<String, dynamic>)));
-      }
-    });
+          ..addAll(loadedBills);
+        _isLoading = false;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _showMessage(
+            'Não foi possível carregar os dados salvos. Seu cadastro não foi alterado.',
+          );
+        }
+      });
+    }
   }
 
-  Future<void> _saveBills() async {
-    final prefs = await SharedPreferences.getInstance();
-    final payload = jsonEncode(_bills.map((bill) => bill.toJson()).toList());
-    await prefs.setString('bills', payload);
+  Future<bool> _saveBills() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = jsonEncode(_bills.map((bill) => bill.toJson()).toList());
+      final saved = await prefs.setString('bills', payload);
+      if (!saved) {
+        throw StateError('A gravação foi recusada.');
+      }
+      return true;
+    } on Object {
+      if (mounted) {
+        _showMessage('Não foi possível salvar a alteração. Tente novamente.');
+      }
+      return false;
+    }
   }
 
   Future<void> _openBillForm([Bill? bill]) async {
@@ -170,66 +208,109 @@ class _HomePageState extends State<HomePage> {
     await showDialog<void>(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          title: Text(bill == null ? 'Nova conta' : 'Editar conta'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: _titleController,
-                  decoration: const InputDecoration(labelText: 'Nome da conta'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _amountController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Valor'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _categoryController,
-                  decoration: const InputDecoration(labelText: 'Categoria'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _noteController,
-                  decoration: const InputDecoration(labelText: 'Observação'),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Vence em ${DateFormat('dd/MM/yyyy').format(_selectedDate)}',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(bill == null ? 'Nova conta' : 'Editar conta'),
+              content: SizedBox(
+                width: 420,
+                child: SingleChildScrollView(
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextFormField(
+                          controller: _titleController,
+                          autofocus: bill == null,
+                          decoration: const InputDecoration(
+                            labelText: 'Nome da conta',
+                          ),
+                          validator: (value) =>
+                              value == null || value.trim().isEmpty
+                              ? 'Informe o nome da conta.'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _amountController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Valor',
+                            prefixText: 'R\$ ',
+                          ),
+                          validator: (value) {
+                            final amount = _parseAmount(value ?? '');
+                            return amount == null ||
+                                    !amount.isFinite ||
+                                    amount <= 0
+                                ? 'Informe um valor maior que zero.'
+                                : null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _categoryController,
+                          decoration: const InputDecoration(
+                            labelText: 'Categoria',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _noteController,
+                          maxLines: 2,
+                          decoration: const InputDecoration(
+                            labelText: 'Observação',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Vence em ${DateFormat('dd/MM/yyyy').format(_selectedDate)}',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: _selectedDate,
+                                  firstDate: DateTime.now().subtract(
+                                    const Duration(days: 3650),
+                                  ),
+                                  lastDate: DateTime.now().add(
+                                    const Duration(days: 3650),
+                                  ),
+                                );
+                                if (picked != null) {
+                                  setDialogState(() => _selectedDate = picked);
+                                }
+                              },
+                              child: const Text('Escolher'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    TextButton(
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: _selectedDate,
-                          firstDate: DateTime.now().subtract(const Duration(days: 365)),
-                          lastDate: DateTime.now().add(const Duration(days: 3650)),
-                        );
-                        if (picked != null) {
-                          setState(() {
-                            _selectedDate = picked;
-                          });
-                        }
-                      },
-                      child: const Text('Escolher'),
-                    ),
-                  ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancelar'),
+                ),
+                FilledButton(
+                  onPressed: _submitBill,
+                  child: const Text('Salvar'),
                 ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-            FilledButton(onPressed: _submitBill, child: const Text('Salvar')),
-          ],
+            );
+          },
         );
       },
     );
@@ -243,30 +324,34 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _submitBill() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
     final title = _titleController.text.trim();
-    final amount = double.tryParse(_amountController.text.replaceAll(',', '.'));
+    final amount = _parseAmount(_amountController.text)!;
+    final wasEditing = _editingBill != null;
+    final previousBills = List<Bill>.of(_bills);
 
-    if (title.isEmpty || amount == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Preencha o nome e o valor da conta.')),
-      );
-      return;
-    }
-
-    final bill = (_editingBill ?? Bill(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: title,
-      amount: amount,
-      dueDate: _selectedDate,
-      category: _categoryController.text.trim().isEmpty ? 'Casa' : _categoryController.text.trim(),
-      note: _noteController.text.trim(),
-    )).copyWith(
-      title: title,
-      amount: amount,
-      dueDate: _selectedDate,
-      category: _categoryController.text.trim().isEmpty ? 'Casa' : _categoryController.text.trim(),
-      note: _noteController.text.trim(),
-    );
+    final bill =
+        (_editingBill ??
+                Bill(
+                  id: DateTime.now().microsecondsSinceEpoch.toString(),
+                  title: title,
+                  amount: amount,
+                  dueDate: _selectedDate,
+                  category: _categoryController.text.trim().isEmpty
+                      ? 'Casa'
+                      : _categoryController.text.trim(),
+                  note: _noteController.text.trim(),
+                ))
+            .copyWith(
+              title: title,
+              amount: amount,
+              dueDate: _selectedDate,
+              category: _categoryController.text.trim().isEmpty
+                  ? 'Casa'
+                  : _categoryController.text.trim(),
+              note: _noteController.text.trim(),
+            );
 
     setState(() {
       if (_editingBill != null) {
@@ -279,30 +364,95 @@ class _HomePageState extends State<HomePage> {
       }
     });
 
-    await _saveBills();
+    final saved = await _saveBills();
     if (!mounted) return;
+    if (!saved) {
+      setState(() {
+        _bills
+          ..clear()
+          ..addAll(previousBills);
+      });
+      return;
+    }
     Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(_editingBill == null ? 'Conta adicionada' : 'Conta atualizada')),
-    );
+    _showMessage(wasEditing ? 'Conta atualizada' : 'Conta adicionada');
   }
 
   Future<void> _togglePaid(Bill bill) async {
     final updated = bill.copyWith(paid: !bill.paid);
+    final index = _bills.indexWhere((item) => item.id == bill.id);
+    if (index < 0) return;
     setState(() {
-      final index = _bills.indexWhere((item) => item.id == bill.id);
-      if (index >= 0) {
-        _bills[index] = updated;
-      }
+      _bills[index] = updated;
     });
-    await _saveBills();
+    if (!await _saveBills() && mounted) {
+      setState(() => _bills[index] = bill);
+    }
   }
 
   Future<void> _deleteBill(Bill bill) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir conta?'),
+        content: Text('A conta “${bill.title}” será removida.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final index = _bills.indexWhere((item) => item.id == bill.id);
+    if (index < 0) return;
     setState(() {
-      _bills.removeWhere((item) => item.id == bill.id);
+      _bills.removeAt(index);
     });
-    await _saveBills();
+    if (!await _saveBills()) {
+      if (mounted) setState(() => _bills.insert(index, bill));
+      return;
+    }
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Conta excluída'),
+        action: SnackBarAction(
+          label: 'Desfazer',
+          onPressed: () async {
+            final restoreIndex = index > _bills.length ? _bills.length : index;
+            setState(() => _bills.insert(restoreIndex, bill));
+            if (!await _saveBills() && mounted) {
+              setState(() => _bills.removeWhere((item) => item.id == bill.id));
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  double? _parseAmount(String value) {
+    final normalized = value.trim().replaceAll(RegExp(r'\s'), '');
+    if (normalized.contains(',') && normalized.contains('.')) {
+      return double.tryParse(
+        normalized.replaceAll('.', '').replaceAll(',', '.'),
+      );
+    }
+    return double.tryParse(normalized.replaceAll(',', '.'));
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   List<Bill> get _filteredBills {
@@ -317,9 +467,14 @@ class _HomePageState extends State<HomePage> {
       if (_filter == 'Vencidas') {
         return status == 'Vencida';
       }
+      if (_filter == 'Pagas') {
+        return bill.paid;
+      }
+      if (_filter == 'Próximas') {
+        return status == 'Próxima';
+      }
       return true;
-    }).toList()
-      ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    }).toList()..sort((a, b) => a.dueDate.compareTo(b.dueDate));
   }
 
   @override
@@ -327,12 +482,17 @@ class _HomePageState extends State<HomePage> {
     final now = DateTime.now();
     final baseDate = DateTime(now.year, now.month, now.day);
     final pending = _bills.where((bill) => !bill.paid).length;
-    final overdue = _bills.where((bill) => !bill.paid && bill.getStatusLabel(baseDate) == 'Vencida').length;
+    final overdue = _bills
+        .where(
+          (bill) => !bill.paid && bill.getStatusLabel(baseDate) == 'Vencida',
+        )
+        .length;
     final reminders = _bills.where((bill) {
       if (bill.paid) return false;
       final diff = bill.dueDate.difference(baseDate).inDays;
       return diff >= 0 && diff <= 7;
-    }).toList();
+    }).toList()..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    final filteredBills = _filteredBills;
 
     return Scaffold(
       appBar: AppBar(
@@ -357,17 +517,32 @@ class _HomePageState extends State<HomePage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Resumo da semana',
+                            'Visão geral',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 12),
                           Row(
                             children: [
-                              Expanded(child: _summaryTile('Pendentes', pending.toString())),
+                              Expanded(
+                                child: _summaryTile(
+                                  'Pendentes',
+                                  pending.toString(),
+                                ),
+                              ),
                               const SizedBox(width: 12),
-                              Expanded(child: _summaryTile('Vencidas', overdue.toString())),
+                              Expanded(
+                                child: _summaryTile(
+                                  'Vencidas',
+                                  overdue.toString(),
+                                ),
+                              ),
                               const SizedBox(width: 12),
-                              Expanded(child: _summaryTile('Lembretes', reminders.length.toString())),
+                              Expanded(
+                                child: _summaryTile(
+                                  'Lembretes',
+                                  reminders.length.toString(),
+                                ),
+                              ),
                             ],
                           ),
                         ],
@@ -379,17 +554,24 @@ class _HomePageState extends State<HomePage> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Wrap(
                     spacing: 8,
-                    children: ['Todas', 'Pendentes', 'Vencidas'].map((filter) {
-                      return ChoiceChip(
-                        label: Text(filter),
-                        selected: _filter == filter,
-                        onSelected: (_) {
-                          setState(() {
-                            _filter = filter;
-                          });
-                        },
-                      );
-                    }).toList(),
+                    children:
+                        [
+                          'Todas',
+                          'Pendentes',
+                          'Vencidas',
+                          'Pagas',
+                          'Próximas',
+                        ].map((filter) {
+                          return ChoiceChip(
+                            label: Text(filter),
+                            selected: _filter == filter,
+                            onSelected: (_) {
+                              setState(() {
+                                _filter = filter;
+                              });
+                            },
+                          );
+                        }).toList(),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -408,18 +590,25 @@ class _HomePageState extends State<HomePage> {
                               style: Theme.of(context).textTheme.titleSmall,
                             ),
                             const SizedBox(height: 8),
-                            ...reminders.map((bill) => Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.notifications_active, size: 16),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text('${bill.title} vence em ${DateFormat('dd/MM').format(bill.dueDate)}'),
-                                  ),
-                                ],
+                            ...reminders.map(
+                              (bill) => Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.notifications_active,
+                                      size: 16,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '${bill.title} vence em ${DateFormat('dd/MM').format(bill.dueDate)}',
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            )),
+                            ),
                           ],
                         ),
                       ),
@@ -428,20 +617,29 @@ class _HomePageState extends State<HomePage> {
                 Expanded(
                   child: _bills.isEmpty
                       ? _emptyState()
+                      : filteredBills.isEmpty
+                      ? _emptyFilterState()
                       : ListView.separated(
                           padding: const EdgeInsets.all(16),
-                          itemCount: _filteredBills.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 10),
+                          itemCount: filteredBills.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
                           itemBuilder: (context, index) {
-                            final bill = _filteredBills[index];
+                            final bill = filteredBills[index];
                             return Card(
                               child: ListTile(
                                 contentPadding: const EdgeInsets.all(14),
                                 leading: CircleAvatar(
-                                  backgroundColor: bill.paid ? Colors.green.shade100 : Colors.orange.shade100,
+                                  backgroundColor: bill.paid
+                                      ? Colors.green.shade100
+                                      : Colors.orange.shade100,
                                   child: Icon(
-                                    bill.paid ? Icons.check_circle : Icons.receipt_long,
-                                    color: bill.paid ? Colors.green.shade700 : Colors.orange.shade700,
+                                    bill.paid
+                                        ? Icons.check_circle
+                                        : Icons.receipt_long,
+                                    color: bill.paid
+                                        ? Colors.green.shade700
+                                        : Colors.orange.shade700,
                                   ),
                                 ),
                                 title: Text(bill.title),
@@ -449,7 +647,9 @@ class _HomePageState extends State<HomePage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const SizedBox(height: 4),
-                                    Text('R\$ ${bill.amount.toStringAsFixed(2)} • ${bill.category}'),
+                                    Text(
+                                      '${_currencyFormat.format(bill.amount)} • ${bill.category}',
+                                    ),
                                     Text(
                                       'Vence em ${DateFormat('dd/MM/yyyy').format(bill.dueDate)} • ${bill.getStatusLabel(baseDate)}',
                                     ),
@@ -462,7 +662,9 @@ class _HomePageState extends State<HomePage> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       IconButton(
-                                        tooltip: bill.paid ? 'Marcar como pendente' : 'Marcar como paga',
+                                        tooltip: bill.paid
+                                            ? 'Marcar como pendente'
+                                            : 'Marcar como paga',
                                         onPressed: () => _togglePaid(bill),
                                         icon: Icon(
                                           bill.paid ? Icons.undo : Icons.check,
@@ -513,6 +715,19 @@ class _HomePageState extends State<HomePage> {
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyFilterState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          'Nenhuma conta encontrada no filtro “$_filter”.',
+          style: Theme.of(context).textTheme.titleMedium,
+          textAlign: TextAlign.center,
         ),
       ),
     );
