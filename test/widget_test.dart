@@ -1,4 +1,6 @@
 import 'package:app_contas/main.dart';
+import 'package:app_contas/repositories/bill_repository.dart';
+import 'package:app_contas/screens/home_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,15 +10,15 @@ void main() {
   });
 
   testWidgets('app opens with empty state', (tester) async {
-    await tester.pumpWidget(const ContaApp());
+    await tester.pumpWidget(ContaApp(home: _testHome()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Controle de contas'), findsOneWidget);
+    expect(find.text('Família Teste'), findsOneWidget);
     expect(find.text('Nenhuma conta cadastrada ainda.'), findsOneWidget);
   });
 
   testWidgets('creates and marks a bill as paid', (tester) async {
-    await tester.pumpWidget(const ContaApp());
+    await tester.pumpWidget(ContaApp(home: _testHome()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Nova conta'));
@@ -37,7 +39,7 @@ void main() {
   });
 
   testWidgets('validates required name and positive amount', (tester) async {
-    await tester.pumpWidget(const ContaApp());
+    await tester.pumpWidget(ContaApp(home: _testHome()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Nova conta'));
@@ -49,4 +51,14 @@ void main() {
     expect(find.text('Informe o nome da conta.'), findsOneWidget);
     expect(find.text('Informe um valor maior que zero.'), findsOneWidget);
   });
+}
+
+HomePage _testHome() {
+  return HomePage(
+    repository: MemoryBillRepository(),
+    familyId: 'family-test',
+    familyName: 'Família Teste',
+    userEmail: 'teste@example.com',
+    onSignOut: () async {},
+  );
 }

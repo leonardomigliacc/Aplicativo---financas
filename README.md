@@ -1,8 +1,8 @@
 # Controle de Contas
 
 Aplicativo Flutter Web/PWA para cadastrar contas domésticas, acompanhar
-vencimentos e registrar pagamentos. Os dados ficam no próprio dispositivo por
-meio de `shared_preferences`, sem necessidade de cadastro ou conexão contínua.
+vencimentos e registrar pagamentos em família. Firebase Authentication e Cloud
+Firestore mantêm os dados sincronizados entre os dispositivos autorizados.
 
 ## Funcionalidades
 
@@ -10,7 +10,10 @@ meio de `shared_preferences`, sem necessidade de cadastro ou conexão contínua.
 - Situações paga, pendente, próxima e vencida.
 - Filtros para contas pendentes e vencidas.
 - Resumo e lembretes dos próximos sete dias.
-- Funcionamento offline após a instalação da PWA.
+- Login por e-mail e senha.
+- Criação de família e entrada por código de convite.
+- Sincronização em tempo real e funcionamento offline.
+- Migração automática das contas que estavam salvas localmente.
 
 ## Executar localmente
 
@@ -20,6 +23,10 @@ Use uma versão estável e recente do Flutter:
 flutter pub get
 flutter run -d chrome
 ```
+
+O projeto Firebase utilizado é `app-financas-d9aca`. A configuração pública da
+aplicação Web está em `lib/firebase_options.dart`. Para configurar plataformas
+nativas futuramente, execute `flutterfire configure` novamente.
 
 Antes de enviar alterações:
 
@@ -41,6 +48,11 @@ O repositório deve usar **GitHub Actions** como fonte em **Settings → Pages**
 
 ## Armazenamento e privacidade
 
-Os dados são locais ao navegador/dispositivo. Limpar os dados do site ou
-desinstalar a PWA pode apagar os cadastros. Ainda não há sincronização entre
-dispositivos, autenticação, backup em nuvem ou notificações push.
+As contas ficam em `families/{familyId}/bills` no Cloud Firestore. As regras em
+`firestore.rules` permitem acesso somente a usuários autenticados que fazem
+parte da família. O código da família funciona como convite e deve ser enviado
+somente a pessoas autorizadas.
+
+A persistência offline usa o cache do Firestore. Em dispositivos compartilhados,
+o usuário deve sair da conta ao terminar. Notificações push ainda não foram
+implementadas.
