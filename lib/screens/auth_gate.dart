@@ -77,7 +77,9 @@ class _FamilyGate extends StatelessWidget {
               ),
               familyId: familyId,
               familyName: membership.familyName,
+              currentUserId: user.uid,
               userEmail: user.email ?? 'Usuário',
+              membersStream: repository.watchMembers(familyId),
               onSignOut: auth.signOut,
             );
           },

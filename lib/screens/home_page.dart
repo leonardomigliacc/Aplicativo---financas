@@ -6,13 +6,16 @@ import 'package:intl/intl.dart';
 
 import '../models/bill.dart';
 import '../repositories/bill_repository.dart';
+import '../repositories/family_repository.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({
     required this.repository,
     required this.familyId,
     required this.familyName,
+    required this.currentUserId,
     required this.userEmail,
+    required this.membersStream,
     required this.onSignOut,
     super.key,
   });
@@ -20,7 +23,9 @@ class HomePage extends StatefulWidget {
   final BillRepository repository;
   final String familyId;
   final String familyName;
+  final String currentUserId;
   final String userEmail;
+  final Stream<List<FamilyMember>> membersStream;
   final Future<void> Function() onSignOut;
 
   @override
@@ -309,20 +314,66 @@ class _HomePageState extends State<HomePage> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(widget.familyName),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Conectado como ${widget.userEmail}'),
-            const SizedBox(height: 16),
-            const Text('Código para convidar familiares:'),
-            const SizedBox(height: 8),
-            SelectableText(
-              widget.familyId,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ],
+        content: SizedBox(
+          width: 420,
+          child: StreamBuilder<List<FamilyMember>>(
+            stream: widget.membersStream,
+            builder: (context, snapshot) {
+              final members = snapshot.data ?? const <FamilyMember>[];
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Conectado como ${widget.userEmail}'),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      const Icon(Icons.groups_outlined),
+                      const SizedBox(width: 8),
+                      Text(
+                        snapshot.hasData
+                            ? 'Membros (${members.length})'
+                            : 'Membros',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (snapshot.hasError)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Text('Não foi possível carregar os membros.'),
+                    )
+                  else if (!snapshot.hasData)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 20),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else
+                    SizedBox(
+                      height: (members.length * 68).clamp(68, 272).toDouble(),
+                      child: ListView.separated(
+                        itemCount: members.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final member = members[index];
+                          return _memberTile(member);
+                        },
+                      ),
+                    ),
+                  const Divider(height: 28),
+                  const Text('Código para convidar familiares:'),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    widget.familyId,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ],
+              );
+            },
+          ),
         ),
         actions: [
           TextButton.icon(
@@ -340,6 +391,29 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _memberTile(FamilyMember member) {
+    final isCurrentUser = member.userId == widget.currentUserId;
+    final role = member.isOwner ? 'Administrador' : 'Membro';
+    final joined = member.joinedAt == null
+        ? null
+        : 'Desde ${DateFormat('dd/MM/yyyy').format(member.joinedAt!)}';
+    final details = [role, if (isCurrentUser) 'Você', ?joined].join(' • ');
+    final initial = member.email.trim().isEmpty
+        ? '?'
+        : member.email.trim()[0].toUpperCase();
+
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: CircleAvatar(
+        child: member.isOwner
+            ? const Icon(Icons.workspace_premium_outlined)
+            : Text(initial),
+      ),
+      title: Text(member.email, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(details),
     );
   }
 
@@ -464,7 +538,7 @@ class _HomePageState extends State<HomePage> {
         title: Text(widget.familyName),
         actions: [
           IconButton(
-            tooltip: 'Convidar família',
+            tooltip: 'Membros e convite',
             onPressed: _showFamilyInfo,
             icon: const Icon(Icons.group_outlined),
           ),

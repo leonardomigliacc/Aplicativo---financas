@@ -14,6 +14,7 @@ Firestore mantêm os dados sincronizados entre os dispositivos autorizados.
 - Lembretes dos próximos sete dias.
 - Login por e-mail e senha.
 - Criação de família e entrada por código de convite.
+- Lista de membros da família, com identificação do administrador e usuário atual.
 - Sincronização em tempo real e funcionamento offline.
 - Migração automática das contas que estavam salvas localmente.
 
