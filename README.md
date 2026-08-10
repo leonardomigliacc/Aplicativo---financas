@@ -1,17 +1,46 @@
-# app_contas
+# Controle de Contas
 
-A new Flutter project.
+Aplicativo Flutter Web/PWA para cadastrar contas domésticas, acompanhar
+vencimentos e registrar pagamentos. Os dados ficam no próprio dispositivo por
+meio de `shared_preferences`, sem necessidade de cadastro ou conexão contínua.
 
-## Getting Started
+## Funcionalidades
 
-This project is a starting point for a Flutter application.
+- Cadastro, edição e exclusão de contas.
+- Situações paga, pendente, próxima e vencida.
+- Filtros para contas pendentes e vencidas.
+- Resumo e lembretes dos próximos sete dias.
+- Funcionamento offline após a instalação da PWA.
 
-A few resources to get you started if this is your first Flutter project:
+## Executar localmente
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Use uma versão estável e recente do Flutter:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```sh
+flutter pub get
+flutter run -d chrome
+```
+
+Antes de enviar alterações:
+
+```sh
+flutter analyze
+flutter test
+flutter build web --release --base-href /Aplicativo---financas/
+```
+
+## Publicação
+
+Todo push para `master` executa análise, testes e build. Se todas as etapas
+passarem, o workflow `.github/workflows/deploy.yml` publica o resultado no
+GitHub Pages:
+
+https://leonardomigliacc.github.io/Aplicativo---financas/
+
+O repositório deve usar **GitHub Actions** como fonte em **Settings → Pages**.
+
+## Armazenamento e privacidade
+
+Os dados são locais ao navegador/dispositivo. Limpar os dados do site ou
+desinstalar a PWA pode apagar os cadastros. Ainda não há sincronização entre
+dispositivos, autenticação, backup em nuvem ou notificações push.
