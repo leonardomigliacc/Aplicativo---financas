@@ -8,8 +8,10 @@ Firestore mantêm os dados sincronizados entre os dispositivos autorizados.
 
 - Cadastro, edição e exclusão de contas.
 - Situações paga, pendente, próxima e vencida.
-- Filtros para contas pendentes e vencidas.
-- Resumo e lembretes dos próximos sete dias.
+- Navegação mensal com totais a pagar, pagos e geral.
+- Categorias padronizadas, resumo de gastos por categoria e filtro de contas.
+- Filtros para contas pagas, pendentes, próximas e vencidas.
+- Lembretes dos próximos sete dias.
 - Login por e-mail e senha.
 - Criação de família e entrada por código de convite.
 - Sincronização em tempo real e funcionamento offline.
