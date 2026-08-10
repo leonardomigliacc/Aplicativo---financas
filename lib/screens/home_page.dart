@@ -51,6 +51,7 @@ class _HomePageState extends State<HomePage> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _amountController = TextEditingController();
+  final _repeatCountController = TextEditingController(text: '12');
   final _noteController = TextEditingController();
   final _currencyFormat = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
@@ -59,6 +60,7 @@ class _HomePageState extends State<HomePage> {
   String _filter = 'Todas';
   String _selectedCategoryFilter = 'Todas';
   String _selectedFormCategory = 'Casa';
+  String _recurrenceType = 'none';
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _selectedDate = DateTime.now();
   Bill? _editingBill;
@@ -105,6 +107,7 @@ class _HomePageState extends State<HomePage> {
     _subscription?.cancel();
     _titleController.dispose();
     _amountController.dispose();
+    _repeatCountController.dispose();
     _noteController.dispose();
     super.dispose();
   }
@@ -114,6 +117,8 @@ class _HomePageState extends State<HomePage> {
     _titleController.text = bill?.title ?? '';
     _amountController.text = bill == null ? '' : bill.amount.toStringAsFixed(2);
     _selectedFormCategory = bill?.category ?? 'Casa';
+    _recurrenceType = 'none';
+    _repeatCountController.text = '12';
     _noteController.text = bill?.note ?? '';
     _selectedDate = bill?.dueDate ?? DateTime.now();
 
@@ -176,6 +181,68 @@ class _HomePageState extends State<HomePage> {
                     },
                   ),
                   const SizedBox(height: 12),
+                  if (bill == null) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: _recurrenceType,
+                      decoration: const InputDecoration(
+                        labelText: 'Repetição',
+                        prefixIcon: Icon(Icons.repeat),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'none',
+                          child: Text('Não repetir'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'monthly',
+                          child: Text('Recorrente mensal'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'installment',
+                          child: Text('Parcelado'),
+                        ),
+                      ],
+                      onChanged: (value) => setDialogState(
+                        () => _recurrenceType = value ?? 'none',
+                      ),
+                    ),
+                    if (_recurrenceType != 'none') ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _repeatCountController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: InputDecoration(
+                          labelText: _recurrenceType == 'installment'
+                              ? 'Número de parcelas'
+                              : 'Quantidade de meses',
+                          helperText: _recurrenceType == 'installment'
+                              ? 'O valor informado será o valor de cada parcela.'
+                              : 'Planeje de 2 a 120 meses (até 10 anos).',
+                        ),
+                        validator: (value) {
+                          if (_recurrenceType == 'none') return null;
+                          final count = int.tryParse(value ?? '');
+                          return count == null || count < 2 || count > 120
+                              ? 'Informe um número entre 2 e 120.'
+                              : null;
+                        },
+                      ),
+                    ],
+                  ] else if (bill.isRecurring) ...[
+                    InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Repetição',
+                        prefixIcon: Icon(Icons.repeat),
+                      ),
+                      child: Text(
+                        '${bill.recurrenceLabel} • edição individual',
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
                   TextFormField(
                     controller: _noteController,
                     maxLines: 2,
@@ -227,38 +294,81 @@ class _HomePageState extends State<HomePage> {
     _editingBill = null;
     _titleController.clear();
     _amountController.clear();
+    _repeatCountController.text = '12';
     _noteController.clear();
     _selectedFormCategory = 'Casa';
+    _recurrenceType = 'none';
     _selectedDate = DateTime.now();
   }
 
   Future<void> _submitBill() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final wasEditing = _editingBill != null;
-    final bill =
-        (_editingBill ??
-                Bill(
-                  id: widget.repository.newId(),
-                  title: _titleController.text.trim(),
-                  amount: _parseAmount(_amountController.text)!,
-                  dueDate: _selectedDate,
-                ))
-            .copyWith(
-              title: _titleController.text.trim(),
-              amount: _parseAmount(_amountController.text)!,
-              dueDate: _selectedDate,
-              category: _selectedFormCategory,
-              note: _noteController.text.trim(),
-            );
+    final title = _titleController.text.trim();
+    final amount = _parseAmount(_amountController.text)!;
+    final note = _noteController.text.trim();
 
     try {
-      await widget.repository.save(bill);
+      var createdCount = 1;
+      if (_editingBill != null) {
+        await widget.repository.save(
+          _editingBill!.copyWith(
+            title: title,
+            amount: amount,
+            dueDate: _selectedDate,
+            category: _selectedFormCategory,
+            note: note,
+          ),
+        );
+      } else if (_recurrenceType != 'none') {
+        createdCount = int.parse(_repeatCountController.text);
+        final seriesId = widget.repository.newId();
+        final bills = List.generate(createdCount, (index) {
+          return Bill(
+            id: index == 0 ? seriesId : widget.repository.newId(),
+            title: title,
+            amount: amount,
+            dueDate: _addMonths(_selectedDate, index),
+            category: _selectedFormCategory,
+            note: note,
+            recurrenceType: _recurrenceType,
+            seriesId: seriesId,
+            occurrenceNumber: index + 1,
+            occurrenceTotal: createdCount,
+          );
+        });
+        await widget.repository.saveAll(bills);
+      } else {
+        await widget.repository.save(
+          Bill(
+            id: widget.repository.newId(),
+            title: title,
+            amount: amount,
+            dueDate: _selectedDate,
+            category: _selectedFormCategory,
+            note: note,
+          ),
+        );
+      }
       if (!mounted) return;
       Navigator.pop(context);
-      _showMessage(wasEditing ? 'Conta atualizada' : 'Conta adicionada');
+      _showMessage(
+        wasEditing
+            ? 'Conta atualizada'
+            : createdCount > 1
+            ? '$createdCount contas adicionadas'
+            : 'Conta adicionada',
+      );
     } on Object {
       if (mounted) _showMessage('Não foi possível salvar a conta.');
     }
+  }
+
+  DateTime _addMonths(DateTime date, int months) {
+    final firstDay = DateTime(date.year, date.month + months);
+    final lastDay = DateTime(firstDay.year, firstDay.month + 1, 0).day;
+    final day = date.day > lastDay ? lastDay : date.day;
+    return DateTime(firstDay.year, firstDay.month, day);
   }
 
   Future<void> _togglePaid(Bill bill) async {
@@ -616,9 +726,19 @@ class _HomePageState extends State<HomePage> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Text(
-                    'Contas de $_monthLabel',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Contas por data',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$_monthLabel • vencimentos em ordem crescente',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
                 SingleChildScrollView(
@@ -729,27 +849,62 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _billCard(Bill bill, DateTime baseDate) {
+    final statusColor = bill.paid ? Colors.green : Colors.orange;
     return Card(
       child: ListTile(
         contentPadding: const EdgeInsets.all(14),
-        leading: CircleAvatar(
-          backgroundColor: bill.paid
-              ? Colors.green.shade100
-              : Colors.orange.shade100,
-          child: Icon(
-            bill.paid ? Icons.check_circle : Icons.receipt_long,
-            color: bill.paid ? Colors.green.shade700 : Colors.orange.shade700,
+        leading: Container(
+          width: 48,
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          decoration: BoxDecoration(
+            color: statusColor.shade50,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: statusColor.shade200),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                DateFormat('dd').format(bill.dueDate),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: statusColor.shade800,
+                  fontWeight: FontWeight.bold,
+                  height: 1,
+                ),
+              ),
+              Text(
+                _shortMonthLabel(bill.dueDate.month),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(color: statusColor.shade800),
+              ),
+            ],
           ),
         ),
-        title: Text(bill.title),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                bill.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              _currencyFormat.format(bill.amount),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 4),
-            Text('${_currencyFormat.format(bill.amount)} • ${bill.category}'),
-            Text(
-              'Vence em ${DateFormat('dd/MM/yyyy').format(bill.dueDate)} • ${bill.getStatusLabel(baseDate)}',
-            ),
+            Text('${bill.category} • ${bill.getStatusLabel(baseDate)}'),
+            if (bill.recurrenceLabel case final label?) Text(label),
             if (bill.note.isNotEmpty) Text(bill.note),
           ],
         ),
@@ -775,6 +930,24 @@ class _HomePageState extends State<HomePage> {
         onTap: () => _openBillForm(bill),
       ),
     );
+  }
+
+  String _shortMonthLabel(int month) {
+    const months = [
+      'JAN',
+      'FEV',
+      'MAR',
+      'ABR',
+      'MAI',
+      'JUN',
+      'JUL',
+      'AGO',
+      'SET',
+      'OUT',
+      'NOV',
+      'DEZ',
+    ];
+    return months[month - 1];
   }
 
   Widget _emptyState() {

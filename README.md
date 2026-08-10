@@ -7,6 +7,8 @@ Firestore mantêm os dados sincronizados entre os dispositivos autorizados.
 ## Funcionalidades
 
 - Cadastro, edição e exclusão de contas.
+- Lista mensal em ordem de vencimento, destacando data, nome e valor.
+- Contas recorrentes mensais e parceladas, com planejamento de até 120 meses.
 - Situações paga, pendente, próxima e vencida.
 - Navegação mensal com totais a pagar, pagos e geral.
 - Categorias padronizadas, resumo de gastos por categoria e filtro de contas.
@@ -55,6 +57,11 @@ As contas ficam em `families/{familyId}/bills` no Cloud Firestore. As regras em
 `firestore.rules` permitem acesso somente a usuários autenticados que fazem
 parte da família. O código da família funciona como convite e deve ser enviado
 somente a pessoas autorizadas.
+
+Ao cadastrar uma recorrência ou parcelamento, cada mês é criado como uma conta
+individual sincronizada. Isso permite marcar, editar ou excluir somente uma
+ocorrência sem alterar as demais. O valor informado em um parcelamento é o valor
+de cada parcela.
 
 A persistência offline usa o cache do Firestore. Em dispositivos compartilhados,
 o usuário deve sair da conta ao terminar. Notificações push ainda não foram

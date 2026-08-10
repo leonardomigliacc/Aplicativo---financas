@@ -23,6 +23,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'title', 'amount', 'dueDate', 'category', 'note', 'paid',
+          'recurrenceType', 'seriesId', 'occurrenceNumber', 'occurrenceTotal',
           'createdBy', 'createdAt', 'updatedBy', 'updatedAt'
         ])
         && data.title is string
@@ -36,6 +37,29 @@ service cloud.firestore {
         && data.note is string
         && data.note.size() <= 500
         && data.paid is bool
+        && (data.get('recurrenceType', null) == null
+          || data.get('recurrenceType', null) == 'monthly'
+          || data.get('recurrenceType', null) == 'installment')
+        && (data.get('seriesId', null) == null
+          || data.get('seriesId', null) is string)
+        && (data.get('occurrenceNumber', null) == null
+          || (data.get('occurrenceNumber', null) is int
+            && data.get('occurrenceNumber', null) > 0))
+        && (data.get('occurrenceTotal', null) == null
+          || (data.get('occurrenceTotal', null) is int
+            && data.get('occurrenceTotal', null) > 0
+            && data.get('occurrenceTotal', null) <= 120))
+        && ((data.get('recurrenceType', null) == null
+            && data.get('seriesId', null) == null
+            && data.get('occurrenceNumber', null) == null
+            && data.get('occurrenceTotal', null) == null)
+          || (data.get('recurrenceType', null) != null
+            && data.get('seriesId', null) is string
+            && data.get('seriesId', null).size() > 0
+            && data.get('occurrenceNumber', null) is int
+            && data.get('occurrenceTotal', null) is int
+            && data.get('occurrenceNumber', null)
+              <= data.get('occurrenceTotal', null)))
         && data.createdBy is string
         && data.createdAt is timestamp
         && data.updatedBy is string
