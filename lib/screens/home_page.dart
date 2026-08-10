@@ -28,17 +28,33 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  static const _defaultCategories = [
+    'Casa',
+    'Água',
+    'Energia',
+    'Internet',
+    'Alimentação',
+    'Transporte',
+    'Saúde',
+    'Educação',
+    'Lazer',
+    'Assinaturas',
+    'Outros',
+  ];
+
   final List<Bill> _bills = [];
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _amountController = TextEditingController();
-  final _categoryController = TextEditingController();
   final _noteController = TextEditingController();
   final _currencyFormat = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
   StreamSubscription<List<Bill>>? _subscription;
   bool _isLoading = true;
   String _filter = 'Todas';
+  String _selectedCategoryFilter = 'Todas';
+  String _selectedFormCategory = 'Casa';
+  DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _selectedDate = DateTime.now();
   Bill? _editingBill;
 
@@ -84,7 +100,6 @@ class _HomePageState extends State<HomePage> {
     _subscription?.cancel();
     _titleController.dispose();
     _amountController.dispose();
-    _categoryController.dispose();
     _noteController.dispose();
     super.dispose();
   }
@@ -93,7 +108,7 @@ class _HomePageState extends State<HomePage> {
     _editingBill = bill;
     _titleController.text = bill?.title ?? '';
     _amountController.text = bill == null ? '' : bill.amount.toStringAsFixed(2);
-    _categoryController.text = bill?.category ?? 'Casa';
+    _selectedFormCategory = bill?.category ?? 'Casa';
     _noteController.text = bill?.note ?? '';
     _selectedDate = bill?.dueDate ?? DateTime.now();
 
@@ -101,86 +116,95 @@ class _HomePageState extends State<HomePage> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
+          scrollable: true,
           title: Text(bill == null ? 'Nova conta' : 'Editar conta'),
           content: SizedBox(
             width: 420,
-            child: SingleChildScrollView(
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextFormField(
-                      controller: _titleController,
-                      autofocus: bill == null,
-                      decoration: const InputDecoration(
-                        labelText: 'Nome da conta',
-                      ),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Informe o nome da conta.'
-                          : null,
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: _titleController,
+                    autofocus: bill == null,
+                    decoration: const InputDecoration(
+                      labelText: 'Nome da conta',
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _amountController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Valor',
-                        prefixText: 'R\$ ',
-                      ),
-                      validator: (value) {
-                        final amount = _parseAmount(value ?? '');
-                        return amount == null || !amount.isFinite || amount <= 0
-                            ? 'Informe um valor maior que zero.'
-                            : null;
-                      },
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Informe o nome da conta.'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _amountController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _categoryController,
-                      decoration: const InputDecoration(labelText: 'Categoria'),
+                    decoration: const InputDecoration(
+                      labelText: 'Valor',
+                      prefixText: 'R\$ ',
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _noteController,
-                      maxLines: 2,
-                      decoration: const InputDecoration(
-                        labelText: 'Observação',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Vence em ${DateFormat('dd/MM/yyyy').format(_selectedDate)}',
+                    validator: (value) {
+                      final amount = _parseAmount(value ?? '');
+                      return amount == null || !amount.isFinite || amount <= 0
+                          ? 'Informe um valor maior que zero.'
+                          : null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: _selectedFormCategory,
+                    decoration: const InputDecoration(labelText: 'Categoria'),
+                    items: _availableCategories
+                        .map(
+                          (category) => DropdownMenuItem(
+                            value: category,
+                            child: Text(category),
                           ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => _selectedFormCategory = value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _noteController,
+                    maxLines: 2,
+                    decoration: const InputDecoration(labelText: 'Observação'),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Vence em ${DateFormat('dd/MM/yyyy').format(_selectedDate)}',
                         ),
-                        TextButton(
-                          onPressed: () async {
-                            final picked = await showDatePicker(
-                              context: context,
-                              initialDate: _selectedDate,
-                              firstDate: DateTime.now().subtract(
-                                const Duration(days: 3650),
-                              ),
-                              lastDate: DateTime.now().add(
-                                const Duration(days: 3650),
-                              ),
-                            );
-                            if (picked != null) {
-                              setDialogState(() => _selectedDate = picked);
-                            }
-                          },
-                          child: const Text('Escolher'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: _selectedDate,
+                            firstDate: DateTime.now().subtract(
+                              const Duration(days: 3650),
+                            ),
+                            lastDate: DateTime.now().add(
+                              const Duration(days: 3650),
+                            ),
+                          );
+                          if (picked != null) {
+                            setDialogState(() => _selectedDate = picked);
+                          }
+                        },
+                        child: const Text('Escolher'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -198,8 +222,8 @@ class _HomePageState extends State<HomePage> {
     _editingBill = null;
     _titleController.clear();
     _amountController.clear();
-    _categoryController.clear();
     _noteController.clear();
+    _selectedFormCategory = 'Casa';
     _selectedDate = DateTime.now();
   }
 
@@ -218,9 +242,7 @@ class _HomePageState extends State<HomePage> {
               title: _titleController.text.trim(),
               amount: _parseAmount(_amountController.text)!,
               dueDate: _selectedDate,
-              category: _categoryController.text.trim().isEmpty
-                  ? 'Casa'
-                  : _categoryController.text.trim(),
+              category: _selectedFormCategory,
               note: _noteController.text.trim(),
             );
 
@@ -337,31 +359,94 @@ class _HomePageState extends State<HomePage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  List<String> get _availableCategories {
+    final categories = <String>{..._defaultCategories};
+    for (final bill in _bills) {
+      if (bill.category.trim().isNotEmpty) categories.add(bill.category.trim());
+    }
+    final ordered = <String>[];
+    for (final category in _defaultCategories) {
+      if (categories.remove(category)) ordered.add(category);
+    }
+    ordered.addAll(categories.toList()..sort());
+    return ordered;
+  }
+
+  bool _isInSelectedMonth(Bill bill) =>
+      bill.dueDate.year == _selectedMonth.year &&
+      bill.dueDate.month == _selectedMonth.month;
+
+  List<Bill> get _monthlyBills => _bills.where(_isInSelectedMonth).toList();
+
   List<Bill> get _filteredBills {
     final now = DateTime.now();
     final baseDate = DateTime(now.year, now.month, now.day);
-    return _bills.where((bill) {
+    return _monthlyBills.where((bill) {
       final status = bill.getStatusLabel(baseDate);
-      return switch (_filter) {
+      final matchesStatus = switch (_filter) {
         'Pendentes' => !bill.paid,
         'Vencidas' => status == 'Vencida',
         'Pagas' => bill.paid,
         'Próximas' => status == 'Próxima',
         _ => true,
       };
+      final matchesCategory =
+          _selectedCategoryFilter == 'Todas' ||
+          bill.category == _selectedCategoryFilter;
+      return matchesStatus && matchesCategory;
     }).toList()..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+  }
+
+  void _changeMonth(int offset) {
+    setState(() {
+      _selectedMonth = DateTime(
+        _selectedMonth.year,
+        _selectedMonth.month + offset,
+      );
+      _selectedCategoryFilter = 'Todas';
+    });
+  }
+
+  String get _monthLabel {
+    const months = [
+      'janeiro',
+      'fevereiro',
+      'março',
+      'abril',
+      'maio',
+      'junho',
+      'julho',
+      'agosto',
+      'setembro',
+      'outubro',
+      'novembro',
+      'dezembro',
+    ];
+    return '${months[_selectedMonth.month - 1]} de ${_selectedMonth.year}';
   }
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final baseDate = DateTime(now.year, now.month, now.day);
-    final pending = _bills.where((bill) => !bill.paid).length;
-    final overdue = _bills
-        .where(
-          (bill) => !bill.paid && bill.getStatusLabel(baseDate) == 'Vencida',
-        )
-        .length;
+    final monthlyBills = _monthlyBills;
+    final totalPaid = monthlyBills
+        .where((bill) => bill.paid)
+        .fold<double>(0, (total, bill) => total + bill.amount);
+    final totalPending = monthlyBills
+        .where((bill) => !bill.paid)
+        .fold<double>(0, (total, bill) => total + bill.amount);
+    final totalMonth = totalPaid + totalPending;
+    final categoryTotals = <String, double>{};
+    for (final bill in monthlyBills) {
+      categoryTotals.update(
+        bill.category,
+        (value) => value + bill.amount,
+        ifAbsent: () => bill.amount,
+      );
+    }
+    final sortedCategories = categoryTotals.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
     final reminders = _bills.where((bill) {
       if (bill.paid) return false;
       final due = DateTime(
@@ -392,10 +477,15 @@ class _HomePageState extends State<HomePage> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : Column(
+          : ListView(
+              padding: const EdgeInsets.only(bottom: 96),
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: _monthSelector(),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   child: Card(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
@@ -403,31 +493,58 @@ class _HomePageState extends State<HomePage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Visão geral',
+                            'Resumo do mês',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _summaryTile('Pendentes', '$pending'),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _summaryTile('Vencidas', '$overdue'),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _summaryTile(
-                                  'Lembretes',
-                                  '${reminders.length}',
-                                ),
-                              ),
-                            ],
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final width = constraints.maxWidth < 620
+                                  ? (constraints.maxWidth - 8) / 2
+                                  : (constraints.maxWidth - 16) / 3;
+                              return Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  _financialSummaryTile(
+                                    width: width,
+                                    title: 'A pagar',
+                                    value: totalPending,
+                                    icon: Icons.schedule,
+                                    color: Colors.orange,
+                                  ),
+                                  _financialSummaryTile(
+                                    width: width,
+                                    title: 'Pago',
+                                    value: totalPaid,
+                                    icon: Icons.check_circle_outline,
+                                    color: Colors.green,
+                                  ),
+                                  _financialSummaryTile(
+                                    width: width,
+                                    title: 'Total do mês',
+                                    value: totalMonth,
+                                    icon: Icons.account_balance_wallet_outlined,
+                                    color: Colors.teal,
+                                  ),
+                                ],
+                              );
+                            },
                           ),
                         ],
                       ),
                     ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _categorySummaryCard(sortedCategories, totalMonth),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Text(
+                    'Contas de $_monthLabel',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
                 SingleChildScrollView(
@@ -448,6 +565,27 @@ class _HomePageState extends State<HomePage> {
                               ),
                             )
                             .toList(),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _selectedCategoryFilter,
+                    decoration: const InputDecoration(
+                      labelText: 'Filtrar por categoria',
+                      prefixIcon: Icon(Icons.category_outlined),
+                    ),
+                    items: ['Todas', ..._availableCategories]
+                        .map(
+                          (category) => DropdownMenuItem(
+                            value: category,
+                            child: Text(category),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) => setState(
+                      () => _selectedCategoryFilter = value ?? 'Todas',
+                    ),
                   ),
                 ),
                 if (reminders.isNotEmpty)
@@ -489,18 +627,21 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                   ),
-                Expanded(
+                Padding(
+                  padding: const EdgeInsets.all(16),
                   child: _bills.isEmpty
-                      ? _emptyState()
+                      ? SizedBox(height: 220, child: _emptyState())
                       : filteredBills.isEmpty
-                      ? _emptyFilterState()
-                      : ListView.separated(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: filteredBills.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (context, index) =>
-                              _billCard(filteredBills[index], baseDate),
+                      ? SizedBox(height: 160, child: _emptyFilterState())
+                      : Column(
+                          children: filteredBills
+                              .map(
+                                (bill) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _billCard(bill, baseDate),
+                                ),
+                              )
+                              .toList(),
                         ),
                 ),
               ],
@@ -597,21 +738,199 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _summaryTile(String title, String value) {
+  Widget _monthSelector() {
+    final now = DateTime.now();
+    final isCurrentMonth =
+        now.year == _selectedMonth.year && now.month == _selectedMonth.month;
+    return Row(
+      children: [
+        IconButton(
+          tooltip: 'Mês anterior',
+          onPressed: () => _changeMonth(-1),
+          icon: const Icon(Icons.chevron_left),
+        ),
+        Expanded(
+          child: Text(
+            _monthLabel,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        ),
+        if (!isCurrentMonth)
+          TextButton(
+            onPressed: () => setState(() {
+              _selectedMonth = DateTime(now.year, now.month);
+              _selectedCategoryFilter = 'Todas';
+            }),
+            child: const Text('Hoje'),
+          ),
+        IconButton(
+          tooltip: 'Próximo mês',
+          onPressed: () => _changeMonth(1),
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ],
+    );
+  }
+
+  Widget _financialSummaryTile({
+    required double width,
+    required String title,
+    required double value,
+    required IconData icon,
+    required MaterialColor color,
+  }) {
     return Container(
+      width: width,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.teal.shade50,
+        color: color.shade50,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 6),
-          Text(value, style: Theme.of(context).textTheme.titleLarge),
+          Row(
+            children: [
+              Icon(icon, size: 18, color: color.shade700),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _currencyFormat.format(value),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  Widget _categorySummaryCard(
+    List<MapEntry<String, double>> categories,
+    double totalMonth,
+  ) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.donut_large),
+                const SizedBox(width: 8),
+                Text(
+                  'Gastos por categoria',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Valores das contas com vencimento em $_monthLabel.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            if (categories.isEmpty)
+              const Text('Nenhum gasto cadastrado neste mês.')
+            else
+              ...categories.map((entry) {
+                final color = _categoryColor(entry.key);
+                final percentage = totalMonth == 0
+                    ? 0.0
+                    : entry.value / totalMonth;
+                return InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () =>
+                      setState(() => _selectedCategoryFilter = entry.key),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 18,
+                          backgroundColor: color.withValues(alpha: 0.14),
+                          child: Icon(
+                            _categoryIcon(entry.key),
+                            size: 19,
+                            color: color,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(child: Text(entry.key)),
+                                  Text(_currencyFormat.format(entry.value)),
+                                ],
+                              ),
+                              const SizedBox(height: 5),
+                              LinearProgressIndicator(
+                                value: percentage,
+                                minHeight: 6,
+                                borderRadius: BorderRadius.circular(6),
+                                color: color,
+                                backgroundColor: color.withValues(alpha: 0.12),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Color _categoryColor(String category) {
+    return switch (category) {
+      'Casa' => Colors.teal,
+      'Água' => Colors.blue,
+      'Energia' => Colors.amber.shade800,
+      'Internet' => Colors.indigo,
+      'Alimentação' => Colors.orange,
+      'Transporte' => Colors.cyan.shade700,
+      'Saúde' => Colors.red,
+      'Educação' => Colors.deepPurple,
+      'Lazer' => Colors.pink,
+      'Assinaturas' => Colors.blueGrey,
+      _ => Colors.grey.shade700,
+    };
+  }
+
+  IconData _categoryIcon(String category) {
+    return switch (category) {
+      'Casa' => Icons.home_outlined,
+      'Água' => Icons.water_drop_outlined,
+      'Energia' => Icons.bolt_outlined,
+      'Internet' => Icons.wifi,
+      'Alimentação' => Icons.restaurant_outlined,
+      'Transporte' => Icons.directions_car_outlined,
+      'Saúde' => Icons.health_and_safety_outlined,
+      'Educação' => Icons.school_outlined,
+      'Lazer' => Icons.sports_esports_outlined,
+      'Assinaturas' => Icons.subscriptions_outlined,
+      _ => Icons.category_outlined,
+    };
   }
 }
