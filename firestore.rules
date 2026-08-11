@@ -66,6 +66,24 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function validDebt(data) {
+      return data.keys().hasAll([
+          'title', 'amount', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'amount', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'
+        ])
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 120
+        && data.amount is number
+        && data.amount > 0
+        && data.createdBy is string
+        && data.createdAt is timestamp
+        && data.updatedBy is string
+        && data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow read, create, update: if signedIn() && request.auth.uid == userId;
       allow delete: if false;
@@ -104,6 +122,19 @@ service cloud.firestore {
           && request.resource.data.updatedBy == request.auth.uid;
         allow update: if isMember(familyId)
           && validBill(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid;
+      }
+
+      match /debts/{debtId} {
+        allow read, delete: if isMember(familyId);
+        allow create: if isMember(familyId)
+          && validDebt(request.resource.data)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid;
+        allow update: if isMember(familyId)
+          && validDebt(request.resource.data)
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedBy == request.auth.uid;

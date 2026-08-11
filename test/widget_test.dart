@@ -1,7 +1,9 @@
 import 'package:app_contas/main.dart';
 import 'package:app_contas/models/bill.dart';
 import 'package:app_contas/repositories/bill_repository.dart';
+import 'package:app_contas/repositories/debt_repository.dart';
 import 'package:app_contas/repositories/family_repository.dart';
+import 'package:app_contas/screens/family_dashboard_page.dart';
 import 'package:app_contas/screens/home_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -171,6 +173,36 @@ void main() {
     final laterY = tester.getTopLeft(find.text('Conta do dia 20')).dy;
     expect(earlierY, lessThan(laterY));
   });
+
+  testWidgets('opens debts menu and creates a debt', (tester) async {
+    final debtRepository = MemoryDebtRepository();
+    await tester.pumpWidget(
+      ContaApp(home: _testDashboard(debtRepository: debtRepository)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Contas'), findsOneWidget);
+    expect(find.text('Dívidas'), findsOneWidget);
+
+    await tester.tap(find.text('Dívidas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nenhuma dívida cadastrada.'), findsOneWidget);
+
+    await tester.tap(find.text('Nova dívida'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.bySemanticsLabel('Nome da dívida'),
+      'Empréstimo',
+    );
+    await tester.enterText(find.bySemanticsLabel('Valor da dívida'), '1500,00');
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Empréstimo'), findsOneWidget);
+    expect(find.textContaining('1.500,00'), findsWidgets);
+    expect(find.text('Dívida adicionada'), findsOneWidget);
+    expect(await debtRepository.watchDebts().first, hasLength(1));
+  });
 }
 
 const _testMembers = [
@@ -185,6 +217,19 @@ const _testMembers = [
 HomePage _testHome({BillRepository? repository}) {
   return HomePage(
     repository: repository ?? MemoryBillRepository(),
+    familyId: 'family-test',
+    familyName: 'Família Teste',
+    currentUserId: 'user-owner',
+    userEmail: 'teste@example.com',
+    membersStream: Stream.value(_testMembers),
+    onSignOut: () async {},
+  );
+}
+
+FamilyDashboardPage _testDashboard({DebtRepository? debtRepository}) {
+  return FamilyDashboardPage(
+    billRepository: MemoryBillRepository(),
+    debtRepository: debtRepository ?? MemoryDebtRepository(),
     familyId: 'family-test',
     familyName: 'Família Teste',
     currentUserId: 'user-owner',

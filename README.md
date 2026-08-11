@@ -17,6 +17,8 @@ Firestore mantêm os dados sincronizados entre os dispositivos autorizados.
 - Login por e-mail e senha.
 - Criação de família e entrada por código de convite.
 - Lista de membros da família, com identificação do administrador e usuário atual.
+- Menu separado para contas e dívidas.
+- Cadastro, edição e exclusão de dívidas, com total familiar sincronizado.
 - Sincronização em tempo real e funcionamento offline.
 - Migração automática das contas que estavam salvas localmente.
 
@@ -53,7 +55,8 @@ O repositório deve usar **GitHub Actions** como fonte em **Settings → Pages**
 
 ## Armazenamento e privacidade
 
-As contas ficam em `families/{familyId}/bills` no Cloud Firestore. As regras em
+As contas ficam em `families/{familyId}/bills` e as dívidas em
+`families/{familyId}/debts` no Cloud Firestore. As regras em
 `firestore.rules` permitem acesso somente a usuários autenticados que fazem
 parte da família. O código da família funciona como convite e deve ser enviado
 somente a pessoas autorizadas.
