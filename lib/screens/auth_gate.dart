@@ -2,10 +2,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../repositories/bill_repository.dart';
+import '../repositories/debt_repository.dart';
 import '../repositories/family_repository.dart';
 import 'auth_page.dart';
+import 'family_dashboard_page.dart';
 import 'family_setup_page.dart';
-import 'home_page.dart';
 
 class AuthGate extends StatelessWidget {
   AuthGate({super.key, FirebaseAuth? auth, FamilyRepository? familyRepository})
@@ -70,8 +71,12 @@ class _FamilyGate extends StatelessWidget {
             }
             if (!membershipSnapshot.hasData) return const _LoadingPage();
             final membership = membershipSnapshot.data!;
-            return HomePage(
-              repository: FirestoreBillRepository(
+            return FamilyDashboardPage(
+              billRepository: FirestoreBillRepository(
+                familyId: familyId,
+                userId: user.uid,
+              ),
+              debtRepository: FirestoreDebtRepository(
                 familyId: familyId,
                 userId: user.uid,
               ),
